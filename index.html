@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Elastic Bezier Interaction</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #0b0b0b;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="stage"></canvas>
+
+<script>
+/* ---------------------- CANVAS ---------------------- */
+const stage = document.getElementById("stage");
+const pen = stage.getContext("2d");
+
+function resize() {
+  stage.width = window.innerWidth;
+  stage.height = window.innerHeight;
+}
+resize();
+window.addEventListener("resize", resize);
+
+/* ---------------------- VECTOR ---------------------- */
+function Node(x, y) {
+  this.x = x;
+  this.y = y;
+  this.dx = 0;
+  this.dy = 0;
+}
+
+/* ---------------------- CONTROL NODES ---------------------- */
+const start = new Node(120, stage.height / 2);
+const midA  = new Node(stage.width * 0.35, stage.height / 2);
+const midB  = new Node(stage.width * 0.65, stage.height / 2);
+const end   = new Node(stage.width - 120, stage.height / 2);
+
+/* ---------------------- INPUT ---------------------- */
+let cursor = { x: stage.width / 2, y: stage.height / 2 };
+
+window.addEventListener("mousemove", e => {
+  cursor.x = e.clientX;
+  cursor.y = e.clientY;
+});
+
+/* ---------------------- PHYSICS ---------------------- */
+function updateElastic(node, tx, ty) {
+  const stiffness = 0.12;
+  const friction  = 0.75;
+
+  node.dx += (tx - node.x) * stiffness;
+  node.dy += (ty - node.y) * stiffness;
+
+  node.dx *= friction;
+  node.dy *= friction;
+
+  node.x += node.dx;
+  node.y += node.dy;
+}
+
+/* ---------------------- BEZIER POSITION ---------------------- */
+function cubicBezier(t, p0, p1, p2, p3) {
+  const u = 1 - t;
+  return {
+    x:
+      u*u*u * p0.x +
+      3*u*u*t * p1.x +
+      3*u*t*t * p2.x +
+      t*t*t * p3.x,
+    y:
+      u*u*u * p0.y +
+      3*u*u*t * p1.y +
+      3*u*t*t * p2.y +
+      t*t*t * p3.y
+  };
+}
+
+/* ---------------------- BEZIER TANGENT ---------------------- */
+function bezierTangent(t, p0, p1, p2, p3) {
+  const u = 1 - t;
+  return {
+    x:
+      3*u*u*(p1.x - p0.x) +
+      6*u*t*(p2.x - p1.x) +
+      3*t*t*(p3.x - p2.x),
+    y:
+      3*u*u*(p1.y - p0.y) +
+      6*u*t*(p2.y - p1.y) +
+      3*t*t*(p3.y - p2.y)
+  };
+}
+
+/* ---------------------- DRAW CURVE ---------------------- */
+function renderCurve() {
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = 2.5;
+  pen.beginPath();
+
+  for (let t = 0; t <= 1.001; t += 0.015) {
+    const p = cubicBezier(t, start, midA, midB, end);
+    t === 0 ? pen.moveTo(p.x, p.y) : pen.lineTo(p.x, p.y);
+  }
+
+  pen.stroke();
+}
+
+/* ---------------------- DRAW TANGENTS ---------------------- */
+function renderTangents() {
+  pen.strokeStyle = "#ffaa00";
+  pen.lineWidth = 1;
+
+  for (let t = 0.1; t < 1; t += 0.2) {
+    const p = cubicBezier(t, start, midA, midB, end);
+    const v = bezierTangent(t, start, midA, midB, end);
+
+    pen.beginPath();
+    pen.moveTo(p.x, p.y);
+    pen.lineTo(p.x + v.x * 0.04, p.y + v.y * 0.04);
+    pen.stroke();
+  }
+}
+
+/* ---------------------- DRAW NODES ---------------------- */
+function renderNodes() {
+  pen.fillStyle = "#ff4444";
+  [start, midA, midB, end].forEach(n => {
+    pen.beginPath();
+    pen.arc(n.x, n.y, 5, 0, Math.PI * 2);
+    pen.fill();
+  });
+}
+
+/* ---------------------- MAIN LOOP ---------------------- */
+function tick() {
+  pen.clearRect(0, 0, stage.width, stage.height);
+
+  updateElastic(midA, cursor.x, cursor.y);
+  updateElastic(midB, stage.width - cursor.x, stage.height - cursor.y);
+
+  renderCurve();
+  renderTangents();
+  renderNodes();
+
+  requestAnimationFrame(tick);
+}
+
+tick();
+</script>
+
+</body>
+</html>
